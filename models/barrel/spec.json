@@ -1,0 +1,3 @@
+{ "name": "oak barrel", "overall": {"dims": [0.66, 0.66, 0.90], "tol": 0.05}, "contact_tolerance": 0.004,
+  "parts": { "Head_Top": {"attached_to": ["Stave_00", "Stave_06"]}, "Head_Base": {"attached_to": ["Stave_00", "Stave_06"]} },
+  "ground": true, "expect_embedded": [["Stave_*", "*"], ["Hoop_*", "*"], ["Head_*", "*"], ["Rivet_*", "*"], ["Bung", "*"]] }

@@ -1,0 +1,3 @@
+{ "name": "hurricane lantern", "overall": {"dims": [0.20, 0.17, 0.36], "tol": 0.08}, "contact_tolerance": 0.002,
+  "parts": { "Tank": {"attached_to": ["Collar", "Side_L", "Side_R"]}, "Hood": {"attached_to": ["Side_L", "Side_R"]}, "Globe": {"attached_to": ["Collar", "Hood"]} },
+  "expect_embedded": [["Side_*", "*"], ["Handle", "*"], ["Guard_*", "*"], ["Globe", "*"], ["Collar", "*"], ["Cap*", "*"], ["Winder*", "*"], ["Wick", "*"]] }

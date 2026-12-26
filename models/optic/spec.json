@@ -1,0 +1,1 @@
+{"name":"Harrow Light revolving optic","overall":{"dims":[1.62,1.75,3.33],"tol":0.08},"contact_tolerance":0.003,"parts":{"Grip":{"attached_to":["Lever"]},"Axle":{"attached_to":["Casting"]}}}

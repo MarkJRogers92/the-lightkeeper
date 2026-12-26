@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.DS_Store
+__pycache__/
+*.blend1
+*.tgz
+models/*/review/*
+!models/*/review/clay_sheet.png

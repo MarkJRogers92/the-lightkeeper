@@ -1,0 +1,6 @@
+{
+  "name": "Meridian 1872 Atlantic packet steamer, including bowsprit and four cutters",
+  "overall": {"dims": [49.0, 8.48, 20.44], "tol": 0.05},
+  "contact_tolerance": 0.04,
+  "ground": true
+}

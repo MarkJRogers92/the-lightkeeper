@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Lightkeeper • Afterglow Presents</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07161d">
+<meta name="description" content="Keep the beacon burning through two nights at Harrow Light in this first-person maritime ghost story.">
+<link rel="license" href="./credits.txt">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./lightkeeper/watch.css">
+</head>
+<body>
+<canvas id="world" aria-label="Harrow Light, North Atlantic"></canvas>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="rose" viewBox="0 0 64 64">
+<g stroke="currentColor" fill="none"><circle cx="32" cy="32" r="23"/><circle cx="32" cy="32" r="20" stroke-dasharray="1 4.23"/><path d="M15 15l34 34M15 49l34-34"/></g>
+<path fill="currentColor" d="M32 0l5 27 27 5-27 5-5 27-5-27L0 32l27-5z"/><path fill="#162327" d="M32 9v23l-4-4zm0 46V32l4 4zM9 32h23l-4 4zm46 0H32l4-4z"/></symbol>
+</defs></svg>
+<div id="shade"></div>
+<section id="title">
+  <div class="brand caps"><svg><use href="#rose"/></svg>Afterglow presents</div>
+  <div class="titleBlock">
+    <div class="chapter caps" role="group" aria-label="Select watch">
+      <button id="night1" aria-pressed="true">Night one</button>
+      <button id="night2" aria-pressed="false">Night two</button>
+      <b></b><span id="date">October 29, 1912</span>
+    </div>
+    <h1><em>The</em>Lightkeeper</h1>
+    <div class="startRow"><button class="primary" id="begin" disabled>Begin watch <span>⟶</span></button><button id="guide">How to play</button></div>
+  </div>
+  <div class="foot"><div class="caps"><i></i> Harrow Light <span> / </span> North Atlantic</div><div class="tools"><button id="volume">Sound on</button><button id="settings">Settings</button></div></div>
+</section>
+<section id="hud" hidden>
+  <div class="task"><div id="location" class="caps"></div><div id="task"></div></div>
+  <div id="bearing" class="caps"></div>
+  <button id="pause" aria-label="Pause">Ⅱ</button>
+  <div id="point"></div><div id="marker" hidden></div><div id="sender" hidden><button id="short">1 · Short</button><button id="long">2 ━ Long</button></div>
+  <div id="messages"><div id="subtitle"></div><div id="receiver" hidden></div></div>
+  <button id="use" hidden></button>
+  <div id="hint"></div>
+  <div id="touch"><div id="pad"><i></i></div><button id="scope">Zoom</button></div>
+  <div id="scopeMask" hidden></div>
+</section>
+<section id="panel" hidden><div class="card" role="dialog" aria-modal="true" aria-labelledby="heading"><div id="tag" class="caps"></div><h2 id="heading"></h2><div id="copy"></div><div id="actions"></div></div></section>
+<div id="fade"></div>
+<div id="load"><svg><use href="#rose"/></svg><div class="caps">Harrow Light</div><div id="status" role="status">Opening the watch book…</div></div>
+<script type="module" src="./lightkeeper/main.js"></script>
+</body></html>
