@@ -30,6 +30,16 @@ export function halo(parent, color, size, x, y, z, opacity=1) {
   sprite.scale.setScalar(size);
   return sprite;
 }
+// Three laid strands, sagging between two points.
+export function cable(pipe,mat,from,to,sag=.2,r=.036) {
+  const n=30, length=from.distanceTo(to);
+  const side=to.clone().sub(from).setY(0).normalize().applyAxisAngle(v(0,1,0),Math.PI/2);
+  for(let s=0;s<3;s++) pipe(mat,Array.from({length:n+1},(_,i)=>{
+    const t=i/n, a=tau*(s/3+t*length/.31);
+    return from.clone().lerp(to,t).addScaledVector(side,Math.cos(a)*r*.52)
+      .add(v(0,Math.sin(a)*r*.52-4*sag*t*(1-t),0));
+  }),r*.62,6,n*2);
+}
 // The stationary pieces of each set use one draw per finish.
 export function builder(parent) {
   const batches=new Map();

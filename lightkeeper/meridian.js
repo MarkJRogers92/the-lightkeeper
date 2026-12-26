@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { abs, dot, max, mix, positionLocal, positionWorld, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, cameraPosition, dot, max, mix, normalWorld, positionLocal, positionWorld, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { createTrail, noiseTexture, oldMetal, seeded, world } from '../vendor/afterglow/index.js';
 import { pulse } from './watch.js';
 import { add, canvasMap, halo, lit, metal, v } from './geometry.js';
@@ -95,7 +95,11 @@ export function meridian(scene,sea,assets) {
   const vent=v(),steam=v(-.84,4.8,.46);
   const passengers=[];
   assets.mariner.traverse(o=>{if(o.isMesh)passengers.push(o.geometry);});
-  const figures=new T.InstancedMesh(passengers[0],metal(0x091620,.085,.61),92);
+  // A cold edge separates the drowned from the black water behind them.
+  const drowned=new T.MeshStandardNodeMaterial({color:0x091620,metalness:.085,roughness:.61});
+  const edge=abs(dot(normalWorld,cameraPosition.sub(positionWorld).normalize())).oneMinus();
+  drowned.emissiveNode=vec3(.07,.15,.175).mul(edge.pow(3.4));
+  const figures=new T.InstancedMesh(passengers[0],drowned,92);
   figures.frustumCulled=false;
   scene.add(figures);
   const poses=Array.from({length:figures.count},(_,i)=>{

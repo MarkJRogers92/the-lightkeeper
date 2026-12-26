@@ -355,7 +355,8 @@ export function watch(engine,island,ocean,vessel,sound,prefs,channel) {
     weather=damp(weather,night ? (night.lit ? .98 : .66) : .35,.17,dt);
     const inside=night&&(!!climb||!outside());
     island.update(dt,time,!night||night.lit,night?.turns||0,flashTime>0,(night?.call?.bearing||0)*Math.PI/180,night&&second.focus(night));
-    ocean.update(dt,time,weather,inside,prefs.flashes,chapter===2);
+    // Drops this close are out of focus through the glass.
+    ocean.update(dt,time,weather,inside||scope,prefs.flashes,chapter===2);
     vessel.update(chapter===1?night:null,time,dt);
     channel.update(night,time);
     sound.update(time,inside,chapter===2?.14:weather,night?.lit,player.top);

@@ -15,10 +15,11 @@ h1{font-size:clamp(48px,7.85vw,176px);font-weight:normal;line-height:1;margin:.2
 h1 em{display:block;font-size:.52em;font-variant:normal;letter-spacing:-.03em;margin:0 0 -.06em .05em}
 button{border:none;background:transparent;color:var(--ink);padding:14px 0;cursor:pointer;letter-spacing:.15em;transition:color .2s,background-color .2s;touch-action:manipulation}
 button:hover,button:focus-visible{color:var(--gold)}
+button:focus-visible{outline:1px solid var(--gold);outline-offset:5px;border-radius:2px}
 button:disabled{opacity:.46;cursor:wait}
 .primary{display:inline-flex;align-items:center;justify-content:space-between;gap:2rem;background:var(--gold);color:#101c20;padding:1rem 1.55rem;border-radius:2px}
 .primary:hover,.primary:focus-visible{background:#fce6b4;color:#0b181e}
-.primary span{font-size:1.65em;line-height:.85}
+.primary span{font-size:1.65em;line-height:.85;transform:translateY(-.09em)}
 .startRow{gap:2.3rem}
 .foot{justify-content:space-between;width:100%;text-shadow:0 1px 6px #000}
 .foot .caps{font-size:clamp(9px,.8vw,14px);color:#e0dfd3}
@@ -106,3 +107,7 @@ input{accent-color:var(--gold);width:20px;height:20px}
 @media(max-width:365px){.chapter span{display:none}}
 @media(pointer:coarse){#hud.survey #messages{bottom:30%}}
 @media(max-height:530px){#hud.survey #messages{bottom:25%}#hud.survey #use{bottom:7%}#hud.survey #receiver{padding:4px 8px}.chapter button{padding-top:5px;padding-bottom:5px}}
+#hint,#receiver,#bearing,#location{white-space:pre-wrap}
+#bearing{white-space:pre}
+.card:has(#copy:empty) #actions{flex-direction:column;align-items:flex-start;gap:4px}
+.card:has(#copy:empty) .primary{margin-bottom:10px}

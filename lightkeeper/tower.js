@@ -1,6 +1,6 @@
 import { facade, station, officeDetails } from './station.js';
 import * as T from 'three/webgpu';
-import { normalWorld, positionWorld, positionLocal, cameraPosition, texture, uniform, abs, normalize, dot, smoothstep, vec3 } from 'three/tsl';
+import { atan, normalMap, normalWorld, positionWorld, positionLocal, cameraPosition, texture, uniform, abs, mix, normalize, dot, fwidth, select, smoothstep, vec2, vec3 } from 'three/tsl';
 import { solid, rainGlass, oldMetal, seeded, noiseTexture, world } from '../vendor/afterglow/index.js';
 import { add, builder, canvasMap, halo, lit, metal, polar, tau, v } from './geometry.js';
 import { stair, stairwell } from './stair.js';
@@ -80,6 +80,23 @@ function assign(model,palette) {
   });
   return model;
 }
+// Courses that follow the curve of the tower. Flat projections stretched the
+// bricks and changed sides along a visible seam. `around` is a whole number of tiles.
+function masonry(set,{tint=0xffffff,around,bump=1,gloss=0,leaks=0,soften=0}) {
+  const m=new T.MeshStandardNodeMaterial({metalness:0}), p=positionWorld, tile=tau*3.6/around;
+  // The angle wraps in the north and its fraction in the south. Use the one that is continuous here.
+  const turn=atan(p.x,p.z).div(tau), other=turn.fract();
+  const u=select(fwidth(turn).lessThan(fwidth(other).add(1e-5)),turn,other).mul(around);
+  const at=vec2(u,p.y.div(tile)), map=texture(set.color,at), surface=texture(set.surface,at);
+  const wet=smoothstep(.52,.75,texture(noiseTexture(),vec2(u.mul(tile/2.3),p.y.div(19))).b).mul(world.wet).mul(leaks);
+  // Pull hairline cracks back towards the average colour of the plaster around them.
+  const paint=mix(map.rgb,texture(set.color,at).level(6).rgb,soften);
+  m.colorNode=paint.mul(uniform(new T.Color(tint))).mul(wet.mul(.45).oneMinus());
+  m.roughnessNode=surface.g.sub(gloss).sub(wet.mul(.4)).clamp(.08,1);
+  m.aoNode=surface.r;
+  m.normalNode=normalMap(texture(set.normal,at),vec2(bump));
+  return m;
+}
 function smoothDistance(p) {
   return T.MathUtils.smoothstep(Math.hypot(p.x,p.z),3,12);
 }
@@ -111,11 +128,12 @@ export function tower(engine,sets,assets) {
   const iron=oldMetal({color:0x273336,rust:.28}), brass=oldMetal({color:0xdfa85a,rust:.045,shine:.225});
   const enamel=metal(0x174348,.43,.26),walnut=solid(sets.timber,{gloss:.18});
   const white=solid(sets.plaster,{tint:0xfff6df,leaks:.82,bump:1.65,gloss:.1});
-  const lime=solid(sets.brick,{tint:0xfff1d8,bump:.51,tile:2.83});
+  const render=masonry(sets.plaster,{tint:0xfff6df,around:7,leaks:.82,bump:1.2,gloss:.1,soften:.5});
+  const lime=masonry(sets.brick,{tint:0xfff1d8,around:8,bump:.51});
   const block=lime.colorNode.r;
-  lime.colorNode=white.colorNode.mul(block.mul(1.25).add(.53));
+  lime.colorNode=masonry(sets.plaster,{tint:0xfff6df,around:7,leaks:.6,soften:.74}).colorNode.mul(block.mul(1.25).add(.53));
   const stone=solid(sets.paving,{tint:0xa79c8b,gloss:.22,bump:1.35});
-  const red=solid(sets.plaster,{tint:0xbc3927,bump:1.5,leaks:.86});
+  const red=masonry(sets.plaster,{tint:0xbc3927,around:7,bump:1.1,leaks:.86,soften:.4});
   const floor=solid(sets.floorboards,{gloss:.17});
   const amber=lit(0xffb95b,3.2);
   const panel=metal(0x294347,.21,.44);
@@ -127,13 +145,20 @@ export function tower(engine,sets,assets) {
   const windows=add(scene,new T.Group());
   const crown=add(scene,assign(assets.crown,palettes),0,18,0);
   const rotor=assets.optic.getObjectByName('Carriage'), handle=assets.optic.getObjectByName('Winder');
-  const crystal=new T.MeshPhysicalNodeMaterial({color:0x76a4ac,metalness:.68,roughness:.066,clearcoat:1,clearcoatRoughness:.035,envMapIntensity:3.2});
+  const crystal=new T.MeshPhysicalNodeMaterial({color:0x14262a,metalness:.12,roughness:.075,clearcoat:1,clearcoatRoughness:.03,envMapIntensity:1.15});
   // The steep faces of each stepped prism interrupt the flame. Moving around
   // the drum reveals bands of polished dark glass between the hot reflections.
   const ray=normalize(cameraPosition.sub(positionWorld));
   const facets=abs(dot(normalWorld,ray));
   const heat=uniform(0);
-  crystal.emissiveNode=vec3(2.8,1.26,.37).mul(facets.pow(5).mul(1.8).add(.083)).mul(heat);
+  // Unlit, each ring bends the view and throws its own small upside-down horizon.
+  const bent=ray.y.mul(3.4).add(normalWorld.y.mul(1.5)).add(.12);
+  const band=(centre,tight)=>bent.sub(centre).mul(tight).pow(2).negate().exp();
+  const inverted=vec3(.003,.009,.011).add(vec3(.018,.036,.042).mul(smoothstep(.05,-1.1,bent)))
+    .add(vec3(.17,.27,.26).mul(band(0,7.5))).add(vec3(.15,.082,.027).mul(band(.62,6)))
+    .add(vec3(.16,.25,.24).mul(facets.oneMinus().pow(4)));
+  crystal.emissiveNode=vec3(2.8,1.26,.37).mul(facets.pow(5).mul(1.8).add(.083)).mul(heat)
+    .add(inverted.mul(facets.mul(.8).add(.2)).mul(heat.mul(-.72).add(1)));
   const flame=lit(0xffe3ac,4);
   const optic=add(scene,assign(assets.optic,{...palettes,crystal,flame}),0,18,0);
   optic.rotation.y=Math.PI/2+.22;
@@ -177,7 +202,7 @@ export function tower(engine,sets,assets) {
     for(let i=0;i<normal.count;i++) normal.setXYZ(i,-normal.getX(i),-normal.getY(i),-normal.getZ(i));
     put(lime,inner,v(0,6+y+h/2,0));
   }
-  wall(0,.51,stone,.24);wall(.51,2.24,white,.24);wall(2.75,3.1,white);wall(5.85,2.02,red);wall(7.87,4.04,white);
+  wall(0,.51,stone,.24);wall(.51,2.24,render,.24);wall(2.75,3.1,render);wall(5.85,2.02,red);wall(7.87,4.04,render);
   for(const [y,r,h,m] of [[9.05,3.85,.108,stone],[11.85,3.61,.045,iron],[13.87,3.45,.045,iron],[17.04,3.22,.15,stone],[17.41,3.32,.25,white],[17.63,3.55,.13,iron]]){
     put(m,new T.TorusGeometry(r,h/2,8,96).rotateX(Math.PI/2),v(0,y,0));
   }
@@ -245,7 +270,8 @@ export function tower(engine,sets,assets) {
   for(let i=0;i<16;i++){
     const t=i/16, a=Math.PI/2+t*tau*2;
     box(iron,.095,.157,1.56,stair(t,2.08,-.042),a);
-    pipe(iron,[stair(t,2.12,-.08),stair(t,2.83,-.64),stair(t,R(t*12)-.29,-.72)],.042,6,6);
+    // The fourth strut would run through the wall chart.
+    if(i!==4)pipe(iron,[stair(t,2.12,-.08),stair(t,2.83,-.64),stair(t,R(t*12)-.29,-.72)],.042,6,6);
     box(brass,.153,.087,.088,stair(t,2.56,-.035),a);
   }
   const chain=v(0,14,0);

@@ -1,8 +1,8 @@
 import * as T from 'three/webgpu';
 import { addCoast } from './basalt.js';
-import { Fn, step, abs, normalWorldGeometry, texture, smoothstep, mix, max, vec2, vec3, length, positionWorld, sin, uniform } from 'three/tsl';
+import { Fn, step, abs, cameraPosition, fog, normalWorldGeometry, texture, smoothstep, mix, max, vec2, vec3, length, positionWorld, sin, uniform } from 'three/tsl';
 import { hash12, createGrass, makeWaves, createOcean, createRain, createStorm, hdrFromCanvas, noiseTexture, seeded, world, solid } from '../vendor/afterglow/index.js';
-import { builder, add, tau, v, metal } from './geometry.js';
+import { builder, add, cable, tau, v, metal } from './geometry.js';
 
 // Cloud sheets projected at two heights. The lower, torn edge travels faster.
 // Moving curtains seen through breaks in the cloud deck. Sample along a
@@ -24,38 +24,48 @@ function polarLights(d,up) {
     .mul(finger.pow(1.92)).mul(smoothstep(-.49,.5,d.z.negate()));
 }
 
-function sky(scene,second) {
-  const moonDir=v(-.78,.235,-1).normalize();
-  const dusk=uniform(1);
+const moonDir=v(-.78,.235,-1).normalize();
+const moonDistance=d=>length(d.sub(vec3(...moonDir)));
+const sunsetAt=(d,dusk)=>d.sub(vec3(.4,.015,-.92)).length().mul(-1.8).exp().mul(max(d.y,0).mul(-9).exp()).mul(dusk);
+const nightTint=dusk=>mix(vec3(.084,.148,.22),vec3(1),dusk);
+// Light scattered along the horizon in a given direction. The sky, the mist and
+// the distance fog share it, so the sea dissolves instead of ending at a line.
+const horizonLight=(dusk,second)=>d=>{
+  const glow=vec3(.145,.264,.325).add(vec3(1.36,.44,.16).mul(sunsetAt(d,dusk))).mul(.82).mul(nightTint(dusk));
+  const moon=vec3(.51,.72,.91).mul(moonDistance(d).mul(-4.6).exp()).mul(mix(nightTint(dusk).mul(.3),vec3(.075),second));
+  return mix(glow,vec3(.036,.104,.116),second).add(moon);
+};
+const fromEye=()=>positionWorld.sub(cameraPosition);
+
+function sky(scene,second,dusk,air) {
   scene.backgroundNode=Fn(()=>{
     const d=normalWorldGeometry.normalize(), up=max(d.y,0), t=world.time.mul(.0027);
     const xz=d.xz.div(up.add(.135)), at=xz.mul(.12).add(vec2(t,t.mul(.22)));
     const noise=(p)=>texture(noiseTexture(),p).r;
     const billow=noise(at.mul(.65)).mul(.47).add(noise(at.mul(1.52)).mul(.27)).add(noise(at.mul(3.7).sub(t)).mul(.17)).add(noise(at.mul(9)).mul(.075)).add(noise(at.mul(27)).mul(.042));
     const wisps=noise(at.mul(2.2).add(t.mul(2))).mul(.66).add(noise(at.mul(6.8)).mul(.34));
-    const r=length(d.sub(vec3(...moonDir)));
-    const haze=r.mul(-4.6).exp(), disk=smoothstep(.046,.044,r);
+    const r=moonDistance(d);
+    const haze=r.mul(-4.6).exp(), disk=smoothstep(.041,.0395,r);
     const hole=haze.mul(.134).add(.006);
     const cover=smoothstep(.30,.68,billow.sub(hole).sub(second.mul(.188)));
     const dust=texture(noiseTexture(),d.xy.mul(11.9));
     const maria=smoothstep(.21,.76,dust.r.mul(.64).add(dust.b.mul(.36)));
-    const lunar=vec3(3.38,3.72,3.88).mul(disk).mul(maria.mul(.7).add(.445))
-      .mul(smoothstep(.048,.031,r).mul(.64).add(.36));
+    const lunar=vec3(1.92,2.08,2.1).mul(disk).mul(maria.mul(.93).add(.26))
+      .mul(smoothstep(.043,.022,r).mul(.6).add(.4));
     const grid=d.xz.div(up.add(.395)).mul(151), seed=hash12(grid.floor());
     const stars=smoothstep(.15,.015,grid.fract().sub(.5).length()).mul(smoothstep(.967,1,seed)).mul(smoothstep(.06,.35,up));
     const rim=smoothstep(.32,.49,billow).mul(smoothstep(.63,.43,billow));
-    const sunset=d.sub(vec3(.4,.015,-.92)).length().mul(-1.8).exp().mul(up.mul(-9).exp()).mul(dusk);
+    const sunset=sunsetAt(d,dusk);
     const horizon=vec3(.145,.264,.325).add(vec3(1.36,.44,.16).mul(sunset));
     const sky=mix(horizon,vec3(.016,.057,.115),smoothstep(0,.52,up).pow(.62)).mul(second.mul(-.73).add(1))
       .add(vec3(.51,.72,.91).mul(haze)).add(lunar).add(r.mul(-19).exp().mul(vec3(.146,.213,.262)));
     const cloud=mix(vec3(.014,.028,.048),vec3(.161,.218,.253),billow.oneMinus().pow(2))
       .add(vec3(.16,.23,.29).mul(rim).mul(haze.add(.13))).add(vec3(.34,.138,.075).mul(sunset));
     const storm=mix(sky,cloud,cover).mul(smoothstep(.35,.79,wisps).mul(-.42).add(1));
-    const night=mix(vec3(.084,.148,.22),vec3(1),dusk);
+    const night=nightTint(dusk);
     const clear=cover.oneMinus().mul(wisps.mul(-.62).add(1));
     const lights=polarLights(d,up).mul(second).add(stars.mul(vec3(.85,.954,1)).mul(dusk.oneMinus())).mul(clear);
-    const glow=mix(horizon.mul(.82).mul(night),vec3(.049,.134,.137),second);
-    return mix(glow,storm.mul(night).add(lights),smoothstep(-.035,.107,d.y)).add(vec3(.6,.73,1).mul(world.flash).mul(billow));
+    return mix(air(d),storm.mul(night).add(lights),smoothstep(-.004,.128,d.y)).add(vec3(.6,.73,1).mul(world.flash).mul(billow));
   })();
   const canvas=document.createElement('canvas'); canvas.width=512;canvas.height=256;
   const ctx=canvas.getContext('2d'), g=ctx.createLinearGradient(0,0,0,256);
@@ -67,17 +77,17 @@ function sky(scene,second) {
   }
   scene.environment=hdrFromCanvas(canvas,{boost:11});
   scene.environmentIntensity=.65;
-  return dusk;
 }
 // Layered sea fret stays below the lantern room, with a clear channel near the tower.
-function fogBanks(scene,second) {
+function fogBanks(scene,second,air) {
   const mat=new T.MeshBasicNodeMaterial({transparent:true,side:T.BackSide,depthWrite:false,fog:false});
   const p=positionWorld, drift=world.time.mul(.006);
   const q=vec2(p.x.add(p.z.mul(.67)).mul(.018).sub(drift),p.y.mul(.034).add(p.z.mul(.007)));
   const wisps=texture(noiseTexture(),q).r.mul(.72).add(texture(noiseTexture(),q.mul(2.95).add(drift)).b.mul(.28));
   const threshold=p.y.add(wisps.mul(8)).sub(4);
   mat.opacityNode=smoothstep(13,-1,threshold).mul(smoothstep(-1,4.4,p.y)).mul(wisps).mul(second.mul(.66).add(.28));
-  mat.colorNode=mix(vec3(.182,.293,.35),vec3(.041,.099,.121),world.rain).add(vec3(.026,.059,.048).mul(second));
+  // On the second night the mist is paler than the sky behind it.
+  mat.colorNode=mix(air(fromEye().normalize()).mul(1.08),vec3(.135,.232,.25),second.mul(.86));
   for(const r of [73,101,138,210]){
     const bank=add(scene,new T.Mesh(new T.CylinderGeometry(r,r,22,72,1,true),mat),0,7,0);
     bank.renderOrder=1;
@@ -116,29 +126,31 @@ function coast(scene,sets,sea) {
     g.setIndex(indices);g.computeVertexNormals();
     scene.add(new T.Mesh(g,new T.MeshStandardMaterial({color:layer?0x46545a:0x354445,roughness:.93})));
   }
-  const wood=solid(sets.timber,{gloss:.17}), brass=metal(0x806744);
+  const wood=solid(sets.timber,{gloss:.17}), brass=metal(0x806744), hemp=metal(0x84704f,0,.93);
   for(const side of [-1,1]) {
     for(let i=0;i<5;i++){
       const x=side*1.51,z=5.4+1.48*i;
       drum(wood,.082,.103,.92,v(x,6.41,z),10);
       drum(brass,.091,.094,.068,v(x,6.84,z),10);
-      if(i) pipe(wood,[v(x,6.74,z-1.48),v(x,6.56,z-.74),v(x,6.74,z)],.033,6,8);
+      if(i) cable(pipe,hemp,v(x,6.74,z-1.48),v(x,6.74,z),.2);
     }
   }
   // Wind-combed marram grass swept away from the main path.
-  const grass=createGrass({ground:5.98,reach:19,count:79000,tall:.47,gust:1.64,
+  // The far blades are nine centimetres wide. Reach past the island keeps them off it.
+  const grass=createGrass({ground:5.98,reach:36,count:330000,tall:.47,gust:1.64,
     tip:0x91865d,root:0x202414,dry:0xb59964,dryness:.56,
     where:p=>smoothstep(5.4,6.1,length(p))
       .mul(max(smoothstep(1.54,1.82,abs(p.y.sub(4.61))),max(smoothstep(-4.3,-3.9,p.x),smoothstep(-8.95,-9.36,p.x))))
       .mul(smoothstep(11.43,10.85,length(p))).mul(max(step(p.y,0),smoothstep(1.32,1.72,abs(p.x))))});
   scene.add(grass.group);
   finish();
-  return addCoast(scene,sea,sets.basalt);
+  return {surf:addCoast(scene,sea,sets.basalt),grass};
 }
 export function seascape(engine,sets,thunder) {
   const {scene,camera}=engine;
-  const second=uniform(0),dusk=sky(scene,second);
-  fogBanks(scene,second);
+  const second=uniform(0),dusk=uniform(1),air=horizonLight(dusk,second);
+  sky(scene,second,dusk,air);
+  fogBanks(scene,second,air);
   const sun=add(scene,new T.DirectionalLight(0xbadfff,1.7),-32,37,-42);
   sun.target.position.y=7;scene.add(sun.target);
   sun.castShadow=true; sun.shadow.mapSize.setScalar(engine.level.shadow);
@@ -146,7 +158,10 @@ export function seascape(engine,sets,thunder) {
   sun.shadow.bias=-.0004; sun.shadow.normalBias=.032;
   sun.shadow.autoUpdate=false; sun.shadow.needsUpdate=true;
   const hemi=add(scene,new T.HemisphereLight(0xa9c8e1,0x47525c,.56),0,1,0);
-  scene.fog=new T.FogExp2(0x69849a,.0067);
+  // Nearby spray keeps its own murk. Distance takes on the light behind it.
+  const murk=uniform(new T.Color(0x69849a)),density=uniform(.0067),reach=fromEye().length();
+  scene.fogNode=fog(mix(murk,air(fromEye().normalize()),smoothstep(40,230,reach)),
+    reach.mul(density).pow(2).negate().exp().oneMinus());
   world.wet.value=.88;
   const waves=makeWaves({rough:.94,wind:[.8,.3],count:14,seed:19});
   waves.push(...makeWaves({rough:.66,wind:[-.37,1],longest:24,count:8,seed:13}).map(w=>({...w,high:w.high*.42})));
@@ -160,7 +175,8 @@ export function seascape(engine,sets,thunder) {
   const shimmer=smoothstep(.42,.89,streak).mul(smoothstep(-6,-45,positionWorld.z)).mul(second);
   sea.mesh.material.emissiveNode=sea.mesh.material.emissiveNode.add(vec3(.012,.089,.076).mul(shimmer));
   scene.add(sea.mesh);
-  const surf=coast(scene,sets,sea);
+  const {surf,grass}=coast(scene,sets,sea);
+  let level=null;
   const rain=engine.rain=createRain({amount:engine.level.rain,wind:[4.6,1.7]});
   scene.add(rain.group);
   const storm=createStorm({every:[13,26],near:100,far:187,toward:-.22,fan:.85,light:sun,onThunder:thunder});
@@ -172,13 +188,14 @@ export function seascape(engine,sets,thunder) {
     dusk.value=polar?0:1-night;
     sun.userData.calm=polar?.86:1.55-night*1.09;
     scene.environmentIntensity=polar?.42:.6-night*.31;
-    scene.fog.color.set(0x69849a).lerp(midnight,night);
-    if(polar)scene.fog.color.set(0x21424c);
+    murk.value.set(0x69849a).lerp(midnight,night);
+    if(polar)murk.value.set(0x21424c);
     world.rain.value=polar?.115:.18+amount*.8;
     rain.group.visible=!sheltered;
     storm.enabled=!polar&&flashes&&amount>.4;
+    if(level!==engine.level){level=engine.level;grass.setAmount(level.grass);}
     storm.update(dt); sea.update(camera);surf(dt);
-    scene.fog.density=polar?.0094:.0052+.0014*amount;
+    density.value=polar?.0076:.0041+.0012*amount;
     hemi.intensity=.56-amount*.17+world.flash.value*1.5;
   }};
 }
