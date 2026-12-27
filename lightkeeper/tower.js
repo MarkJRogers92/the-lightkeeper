@@ -1,9 +1,10 @@
-import { facade, station, officeDetails } from './station.js';
+import { facade, station, officeDetails, stove } from './station.js';
 import * as T from 'three/webgpu';
 import { atan, normalMap, normalWorld, positionWorld, positionLocal, cameraPosition, texture, uniform, abs, mix, normalize, dot, fwidth, select, smoothstep, vec2, vec3 } from 'three/tsl';
 import { solid, rainGlass, oldMetal, seeded, noiseTexture, world } from '../vendor/afterglow/index.js';
 import { add, builder, canvasMap, halo, lit, metal, polar, tau, v } from './geometry.js';
 import { stair, stairwell } from './stair.js';
+import { stoveAt } from './watch.js';
 
 function label(parent,text,w,h,p,angle=0) {
   const map=canvasMap(1024,256,(c,W,H)=>{
@@ -100,28 +101,41 @@ function masonry(set,{tint=0xffffff,around,bump=1,gloss=0,leaks=0,soften=0}) {
 function smoothDistance(p) {
   return T.MathUtils.smoothstep(Math.hypot(p.x,p.z),3,12);
 }
+// An edge-feathered cone of light along +Z, scattered in salt spray.
+function shaft({near,far,length,start,color,edge,fall,brightness}) {
+  const g=new T.CylinderGeometry(far,near,length,44,1,true);
+  g.translate(0,length/2+start,0).rotateX(Math.PI/2);
+  const m=new T.MeshBasicNodeMaterial({blending:T.AdditiveBlending,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,fog:false});
+  const side=abs(dot(normalWorld,normalize(cameraPosition.sub(positionWorld))));
+  const spray=texture(noiseTexture(),positionWorld.xz.mul(.03).add(world.time.mul(.019))).b;
+  m.colorNode=color;
+  // Attenuate near the eye so crossing the beam never reveals a cone clipped by the camera.
+  const scatter=smoothstep(.15,3.2,cameraPosition.sub(positionWorld).length())
+    .mul(smoothstep(.06,3.48,positionWorld.y));
+  m.opacityNode=side.pow(edge).mul(scatter).mul(smoothstep(length+start,0,positionLocal.z).pow(fall)).mul(spray.mul(.58).add(.7)).mul(brightness);
+  const body=new T.Mesh(g,m);
+  body.renderOrder=4;
+  return body;
+}
 function beam() {
-  // Two nested, edge-feathered cones scatter the beam in salt spray.
+  // A hot core inside a wide, dim sheath, thrown both ways.
   const group=new T.Group();
-  for(const [w,brightness] of [[8,.112],[4.6,.245]]) {
-    const g=new T.CylinderGeometry(w,.41,132,44,1,true);
-    g.translate(0,66.7,0).rotateX(Math.PI/2);
-    const m=new T.MeshBasicNodeMaterial({blending:T.AdditiveBlending,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,fog:false});
-    const side=abs(dot(normalWorld,normalize(cameraPosition.sub(positionWorld))));
-    const fog=texture(noiseTexture(),positionWorld.xz.mul(.03).add(world.time.mul(.019))).b;
-    m.colorNode=vec3(1,.699,.352);
-    // Attenuate near the eye so crossing the beam never reveals a cone clipped by the camera.
-    const scatter=smoothstep(.15,3.2,cameraPosition.sub(positionWorld).length())
-      .mul(smoothstep(.06,3.48,positionWorld.y));
-    m.opacityNode=side.pow(2.4).mul(scatter).mul(smoothstep(132,3,positionLocal.z)).mul(fog.mul(.58).add(.7)).mul(brightness);
-    for(const sign of [-1,1]){
-      const body=new T.Mesh(g,m);
-      body.rotation.y=sign<0?Math.PI:0;
-      body.renderOrder=4;
-      group.add(body);
-    }
+  for(const [far,edge,color,brightness] of [[8.5,3.2,vec3(1,.68,.35),.095],[3.8,5.5,vec3(1,.84,.54),.28]]) {
+    const body=shaft({near:.41,far,length:132,start:.7,color,edge,fall:1.85,brightness});
+    const back=body.clone();
+    back.rotation.y=Math.PI;
+    group.add(body,back);
   }
   return group;
+}
+// Fine tarnish for brass seen from half a metre away.
+function machinedBrass() {
+  const m=new T.MeshStandardNodeMaterial({metalness:.88}), p=positionLocal.mul(7.5);
+  const grain=texture(noiseTexture(),p.xy).mul(.5).add(texture(noiseTexture(),p.zy).mul(.5));
+  const tarnish=smoothstep(.36,.72,grain.r.mul(.6).add(grain.b.mul(.4)));
+  m.colorNode=mix(vec3(.72,.44,.15),vec3(.27,.155,.06),tarnish.mul(.75));
+  m.roughnessNode=tarnish.mul(.26).add(grain.a.mul(.1)).add(.2);
+  return m;
 }
 export function tower(engine,sets,assets) {
   const {scene}=engine, {put,box,drum,pipe,finish}=builder(scene);
@@ -131,7 +145,9 @@ export function tower(engine,sets,assets) {
   const render=masonry(sets.plaster,{tint:0xfff6df,around:7,leaks:.82,bump:1.2,gloss:.1,soften:.5});
   const lime=masonry(sets.brick,{tint:0xfff1d8,around:8,bump:.51});
   const block=lime.colorNode.r;
-  lime.colorNode=masonry(sets.plaster,{tint:0xfff6df,around:7,leaks:.6,soften:.74}).colorNode.mul(block.mul(1.25).add(.53));
+  lime.colorNode=masonry(sets.plaster,{tint:0xfff6df,around:7,leaks:.6,soften:.82}).colorNode.mul(block.mul(1.15).add(.56))
+    // Rising damp near the floor, lamp soot under the lantern deck.
+    .mul(smoothstep(5.8,8.4,positionWorld.y).mul(.3).add(.7)).mul(smoothstep(13,17.5,positionWorld.y).mul(-.36).add(1));
   const stone=solid(sets.paving,{tint:0xa79c8b,gloss:.22,bump:1.35});
   const red=masonry(sets.plaster,{tint:0xbc3927,around:7,bump:1.1,leaks:.86,soften:.4});
   const floor=solid(sets.floorboards,{gloss:.17});
@@ -157,16 +173,20 @@ export function tower(engine,sets,assets) {
   const inverted=vec3(.003,.009,.011).add(vec3(.018,.036,.042).mul(smoothstep(.05,-1.1,bent)))
     .add(vec3(.17,.27,.26).mul(band(0,7.5))).add(vec3(.15,.082,.027).mul(band(.62,6)))
     .add(vec3(.16,.25,.24).mul(facets.oneMinus().pow(4)));
-  crystal.emissiveNode=vec3(2.8,1.26,.37).mul(facets.pow(5).mul(1.8).add(.083)).mul(heat)
+  // Lit, the bullseye belt burns while the rings above and below stay amber.
+  const belt=positionWorld.y.sub(19.99).mul(1.55).pow(2).negate().exp();
+  crystal.emissiveNode=vec3(.42,.15,.03).add(vec3(2.6,1.35,.45).mul(facets.pow(8).mul(belt).mul(1.25))).mul(heat)
     .add(inverted.mul(facets.mul(.8).add(.2)).mul(heat.mul(-.72).add(1)));
   const flame=lit(0xffe3ac,4);
   const optic=add(scene,assign(assets.optic,{...palettes,crystal,flame}),0,18,0);
   optic.rotation.y=Math.PI/2+.22;
   const signalGlass=lit(0xffdd8d);
-  const shutter=add(scene,assign(assets.semaphore,{...palettes,glow:signalGlass,silver:metal(0xbcc7d0,.86,.2)}),.84,18,-3.56);
+  const shutter=add(scene,assign(assets.semaphore,{...palettes,brass:machinedBrass(),glow:signalGlass,silver:metal(0xbcc7d0,.86,.2)}),.84,18,-3.56);
   shutter.rotation.y=Math.PI;
   const leaves=Array.from({length:7},(_,i)=>shutter.getObjectByName('Blade'+i));
   const send=halo(shutter,0xffda81,2.8,0,1.15,.27);
+  // Each flash cuts a short way into the rain.
+  const signal=add(shutter,shaft({near:.16,far:1.5,length:16,start:.3,color:vec3(1,.8,.45),edge:2.4,fall:1.6,brightness:.55}),0,1.15,0);
   const reflection=add(scene,new T.PointLight(0xffbf6a,0,4,2),.69,19.24,-3.97);
   const beams=add(scene,beam(),0,19.99,0);
   // The mantle throws two opposing beams. Their lower penumbra sweeps the hull and swells.
@@ -228,7 +248,10 @@ export function tower(engine,sets,assets) {
   facade({put,box,pipe},scene,R,{...palettes,white,stone});
   const lantern=assign(assets.lantern,palettes);
   for(const [x,y,z,s] of [[1.17,7.565,4.05,1.38],[-2.362,6.881,.79,1.26],[-1.94,18.01,.19,1.21],[-1.51,6.88,11.32,1.13],[1.51,6.88,11.32,1.13]]){
-    add(scene,lantern.clone(),x,y,z).scale.setScalar(s);
+    const body=add(scene,lantern.clone(),x,y,z);
+    body.scale.setScalar(s);
+    // The desk lamp shines from beside this one. Its handle threw a great hoop on the wall.
+    if(x===-2.362)body.traverse(o=>{o.castShadow=false;});
     halo(scene,0xffae4b,1.65,x,y+.21*s,z+.081,.52);
   }
   box(iron,.38,.075,.68,v(1.16,7.537,3.944));
@@ -266,17 +289,22 @@ export function tower(engine,sets,assets) {
     lamp.shadow.bias=-.002;lamp.shadow.normalBias=.008;
     lamp.shadow.autoUpdate=false;lamp.shadow.needsUpdate=true;
   }
-  add(scene,new T.PointLight(0xffc28b,6,7,2),-.1,8.74,.44);
+  add(scene,new T.PointLight(0xffc28b,3.4,6,2),-.1,8.74,.44);
   for(let i=0;i<16;i++){
     const t=i/16, a=Math.PI/2+t*tau*2;
     box(iron,.095,.157,1.56,stair(t,2.08,-.042),a);
-    // The fourth strut would run through the wall chart.
-    if(i!==4)pipe(iron,[stair(t,2.12,-.08),stair(t,2.83,-.64),stair(t,R(t*12)-.29,-.72)],.042,6,6);
+    // The lowest struts would end in the wainscot, and the fourth would run through the wall chart.
+    const anchor=stair(t,R(t*12)-.29,-.72);
+    if(i!==4&&anchor.y>7.25){
+      pipe(iron,[stair(t,2.12,-.08),stair(t,2.83,-.64),anchor],.042,6,6);
+      box(iron,.18,.22,.06,stair(t,R(t*12)-.31,-.72),a);
+    }
     box(brass,.153,.087,.088,stair(t,2.56,-.035),a);
   }
   const chain=v(0,14,0);
   drum(iron,.016,.016,10,chain,10);
   drum(enamel,.11,.35,.24,v(0,8.95,0));
+  drum(metal(0xede1c4,0,.65),.105,.343,.24,v(0,8.945,0));
   drum(amber,.12,.105,.18,v(0,8.766,0));
   halo(scene,0xffb453,1.72,0,8.72,0,.35);
   for(const [x,z,s] of [[-.81,-2.76,.93],[-1.47,-2.48,.7],[-.21,-2.91,.86]]){
@@ -285,6 +313,9 @@ export function tower(engine,sets,assets) {
   const build={put,box,drum,pipe};
   const swing=station(build,scene,assets,assign,palettes,stone,lantern,label);
   officeDetails(build,palettes);
+  stove(build,palettes);
+  // Short enough to stay inside the wall.
+  const ember=add(scene,new T.PointLight(0xff7a30,3,1.9,2),...polar(2.42,stoveAt,6.55));
   finish();
   let phase=1.1, bellAge=10;
   return {rotor,handle,crown,optic,ring(){bellAge=0;},update(dt,t,on,turns,blink,aim=0,focus=null) {
@@ -294,6 +325,7 @@ export function tower(engine,sets,assets) {
     if(wet){drops.amount.value=.62*world.rain.value;drops.update(dt);}
     for(const pane of windows.children)pane.material=wet?drops.material:clear;
     lamp.intensity=4.6+.44*Math.sin(t*7)+.24*Math.sin(t*17);
+    ember.intensity=2.8+.5*Math.sin(t*5.3)+.3*Math.sin(t*12.7);
     upper.intensity=on?7:4.6;
     if(focus){
       // The keeper can release the governor and train the light by hand.
@@ -308,7 +340,7 @@ export function tower(engine,sets,assets) {
     shutter.rotation.y=Math.PI-aim;
     signalGlass.color.setScalar(blink?15:.13);
     reflection.intensity=blink?16:0;
-    send.visible=blink;
+    send.visible=signal.visible=blink;
     handle.rotation.z=-turns*tau*3;
     for(const {beam,side} of projectors){
       const x=side*Math.sin(phase),z=side*Math.cos(phase);
@@ -321,7 +353,7 @@ export function tower(engine,sets,assets) {
     heat.value=hot;
     fire.intensity=hot*12;
     flash.material.opacity=.46*hot*smoothDistance(engine.camera.position);
-    for(const f of faces) f.material.opacity=hot*.58;
+    for(const f of faces) f.material.opacity=hot*(.14+.44*smoothDistance(eye));
     flame.color.setRGB(8*hot,4*hot,hot);
   }};
 }

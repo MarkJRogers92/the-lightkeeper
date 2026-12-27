@@ -306,7 +306,7 @@ export function watch(engine,island,ocean,vessel,sound,prefs,channel) {
       text('receiver',w.seen>0?'Receiving  '+symbols(recorded)+'  ·  '+Math.floor(w.seen/3.85*100)+'%':'Centre the vessel in the glass');
     }
     get('point').hidden=!!climb||stage==='passage'||stage==='reply'||stage==='arrival';
-    text('hint',climb||stage==='arrival'?'':onWatch(w)?'Mouse or arrows   Steer    /    P   Pause':stage==='reply'?'1 short    /    2 long':scope?'Q   Lower spyglass   ·   Arrows   Aim':stage==='passage'?'':'W A S D   Walk    /    Mouse or arrows   Look    /    J   Notes    /    P   Pause');
+    text('hint',climb||stage==='arrival'?'':onWatch(w)?'Mouse or arrows   Steer    /    P   Pause':stage==='reply'?'':scope?'Q   Lower spyglass   ·   Arrows   Aim':stage==='passage'?'':'W A S D   Walk    /    Mouse or arrows   Look    /    J   Notes    /    P   Pause');
     for(const [key,mark] of [['short','.'],['long','-']])get(key).classList.toggle('flash',flashTime>0&&w.reply.endsWith(mark));
     messageTime-=dt;
     text('subtitle',messageTime>0?message:'');
@@ -355,8 +355,10 @@ export function watch(engine,island,ocean,vessel,sound,prefs,channel) {
     weather=damp(weather,night ? (night.lit ? .98 : .66) : .35,.17,dt);
     const inside=night&&(!!climb||!outside());
     island.update(dt,time,!night||night.lit,night?.turns||0,flashTime>0,(night?.call?.bearing||0)*Math.PI/180,night&&second.focus(night));
+    // Little of the sky reaches the masonry shaft. The glazed lantern room keeps its reflections.
+    const enclosed=!!night&&(!!climb||(!outside()&&!player.top));
     // Drops this close are out of focus through the glass.
-    ocean.update(dt,time,weather,inside||scope,prefs.flashes,chapter===2);
+    ocean.update(dt,time,weather,inside||scope,prefs.flashes,chapter===2,enclosed);
     vessel.update(chapter===1?night:null,time,dt);
     channel.update(night,time);
     sound.update(time,inside,chapter===2?.14:weather,night?.lit,player.top);

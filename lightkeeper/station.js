@@ -1,6 +1,8 @@
 import * as T from 'three/webgpu';
+import { mix, positionLocal, smoothstep, texture, vec3 } from 'three/tsl';
 import { add, canvasMap, halo, lit, metal, polar, tau, v } from './geometry.js';
-import { seeded, oldMetal } from '../vendor/afterglow/index.js';
+import { stoveAt } from './watch.js';
+import { seeded, oldMetal, noiseTexture } from '../vendor/afterglow/index.js';
 
 // A lintel, brick voussoirs and deep reveals for each cut-stone window.
 export function facade({box,pipe,put},scene,R,{iron,brass,white,stone,walnut,copper}){
@@ -47,16 +49,29 @@ export function facade({box,pipe,put},scene,R,{iron,brass,white,stone,walnut,cop
   }
 }
 
+// Sea-green verdigris over dark bronze, rubbed bright around the lip.
+function patinatedBronze(){
+  const m=new T.MeshStandardNodeMaterial(), p=positionLocal.mul(.9);
+  const wear=texture(noiseTexture(),p.xy).mul(.5).add(texture(noiseTexture(),p.zy).mul(.5));
+  const fine=texture(noiseTexture(),positionLocal.xy.mul(3.7)).mul(.5).add(texture(noiseTexture(),positionLocal.zy.mul(3.7)).mul(.5));
+  const green=smoothstep(.3,.62,wear.r.mul(.62).add(fine.b.mul(.38)));
+  const lip=smoothstep(-.74,-.9,positionLocal.y).mul(smoothstep(.3,.66,fine.r)).mul(.75);
+  const tone=hex=>vec3(...new T.Color(hex).toArray());
+  m.colorNode=mix(mix(tone(0x1d1b16),tone(0x4f8773),green.mul(.88).add(.06)),tone(0xb58b4c),lip);
+  m.metalnessNode=mix(green.mul(-.4).add(.7),.9,lip);
+  m.roughnessNode=mix(green.mul(.24).add(.38),.3,lip).add(fine.g.mul(.1));
+  return m;
+}
 export function station(build,scene,assets,assign,palette,stone,lantern,label){
   const {box,pipe,drum,put}=build, {iron,walnut,brass}=palette;
   const rope=metal(0xb1976b,.025,.91);
-  const bronze=oldMetal({color:0x57907b,rust:.33,shine:.34});
+  const bronze=patinatedBronze();
   const bell=add(scene,assign(assets.fogbell,{...palette,rope,bronze}),-7.74,6.064,4.61);
   bell.rotation.y=Math.PI/2;
   const yoke=bell.getObjectByName('Yoke'),clapper=bell.getObjectByName('Clapper');
-  // Slate approach and plinth. Keep the gate open between the entry and the first rope post.
+  // Slate approach and plinth, laid just under the round apron where they meet. Keep the gate open between the entry and the first rope post.
   for(let i=0;i<10;i++){
-    box(stone,.766,.157,1.41,v(-.62-i*.79,5.954,4.61),0);
+    box(stone,.766,.157,1.41,v(-.62-i*.79,5.918,4.61),0);
   }
   box(stone,2.51,.19,3.03,v(-7.76,5.968,4.61));
   label(scene,'F O G    •    1 8 7 3',1.12,.172,v(-7.573,8.758,4.61),Math.PI/2);
@@ -106,6 +121,23 @@ export function station(build,scene,assets,assign,palette,stone,lantern,label){
   };
 }
 
+// A pot-bellied stove in the corner by the door, its flue turned out through the wall.
+export function stove({put,box,drum,pipe},{brass}){
+  const iron=metal(0x1b1f20,.55,.5);
+  const at=(r,y,side=0)=>polar(r,stoveAt,y).add(polar(side,stoveAt+tau/4,0)), c=2.95;
+  const profile=[[.17,0],[.2,.04],[.19,.1],[.255,.24],[.275,.36],[.245,.5],[.18,.6],[.215,.63],[.215,.665],[0,.68]];
+  put(iron,new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),32),at(c,6.2));
+  for(let i=0;i<3;i++){
+    const a=stoveAt+i*tau/3;
+    pipe(iron,[at(c,6.26).add(polar(.15,a,0)),at(c,6.16).add(polar(.24,a,0)),at(c,6.03).add(polar(.27,a,0))],.024,8,8);
+  }
+  box(iron,.23,.2,.05,at(c-.262,6.53),stoveAt);
+  const coals=lit(0xff6420,2.6);
+  for(let i=0;i<3;i++)box(coals,.15,.017,.012,at(c-.29,6.485+i*.045),stoveAt);
+  drum(brass,.014,.014,.05,at(c-.29,6.6,.07),10);
+  pipe(iron,[at(c,6.86),at(c,8.4),at(c,8.78),at(c+.1,8.95),at(c+.28,9),at(3.5,9)],.062,14,40);
+  for(const y of [6.9,7.8])drum(iron,.075,.075,.04,at(c,y),20);
+}
 export function officeDetails({box,put,pipe,drum},{iron,walnut,brass,paper,leather,enamel}){
   const dial=canvasMap(512,512,c=>{
     c.fillStyle='#ead5a2';c.fillRect(0,0,512,512);c.translate(256,256);c.textAlign='center';

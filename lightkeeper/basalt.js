@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
 import { attribute, cameraViewMatrix, dot, float, mix, normalWorldGeometry, normalize, positionWorld, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
-import { createTrail, noiseTexture, seeded } from '../vendor/afterglow/index.js';
+import { createTrail, noiseTexture, seeded, world } from '../vendor/afterglow/index.js';
 import { polar, tau, v } from './geometry.js';
 
 // Project stone on all three axes. The normals follow the slopes, including the
@@ -27,8 +27,8 @@ function basalt(set) {
   const salt=smoothstep(.62,.78,shore.b.add(flecks.g.mul(.22))).mul(smoothstep(.23,.92,n.y)).mul(open);
   const mineral=rock.mul(seam.b.mul(.98).add(.52)).mul(surf.r.mul(.58).add(.42)).mul(attribute('stoneShade','float'));
   const patina=mix(mineral,vec3(.138,.118,.041).mul(flecks.b.add(.34)),moss.mul(.86));
-  mat.colorNode=patina.add(vec3(.09,.086,.068).mul(salt)).mul(open.mul(.51).add(.54));
-  mat.roughnessNode=mix(float(.205),surf.g.mul(.84),open).add(flecks.r.mul(.09));
+  mat.colorNode=patina.add(vec3(.055,.054,.045).mul(salt)).mul(open.mul(.36).add(.54));
+  mat.roughnessNode=mix(float(.205),surf.g.mul(.84),open).add(flecks.r.mul(.09)).sub(world.wet.mul(.2)).clamp(.14,.95);
   mat.aoNode=surf.r;
   const normal=normalize(n.add(gradient.mul(1.24)));
   mat.normalNode=normalize(cameraViewMatrix.mul(vec4(normal,0)).xyz);

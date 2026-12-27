@@ -39,6 +39,8 @@ export function direct(w,side) {
   w.course=side;w.stage='passage';w.elapsed=0;
 }
 export const angleDelta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+// Angle of the stove from the south door.
+export const stoveAt=.82;
 export function allowed(x,z,top) {
   const r=Math.hypot(x,z);
   if(top) {
@@ -56,6 +58,7 @@ export function allowed(x,z,top) {
   if(r>10.33&&(x<-.46*r||z<0&&x<.57*r))return false;
   if(r>=3.28&&r<=4.3)return z>0&&Math.abs(x)<.58;
   if(r>4.3) return !(z>5.13&&Math.abs(Math.abs(x)-1.51)<.29);
+  if(Math.hypot(x-2.95*Math.sin(stoveAt),z-2.95*Math.cos(stoveAt))<.6)return false;
   if(x<-1.83&&Math.abs(z)<1.35)return false;
   if(x>=.38&&z<.41&&r>1.03&&r<2.88)return false;
   if(z<-2.04&&x<.26&&x>-1.93) return false;

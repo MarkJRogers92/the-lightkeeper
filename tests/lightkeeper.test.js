@@ -53,7 +53,7 @@ test('Walkable round trip from path through office and upper landing to signal r
       for(let i=0;i<=100;i++)assert.ok(allowed(x+(x1-x)*i/100,z+(z1-z)*i/100,top));
     }
   }
-  for(const [x,z,top] of [[0,0,true],[0,-4.15,true],[.8,-2.71,true],[3.62,0,false],[0,-11.4,false],[.84,-3.56,true]])assert.equal(allowed(x,z,top),false);
+  for(const [x,z,top] of [[0,0,true],[0,-4.15,true],[.8,-2.71,true],[3.62,0,false],[2.16,2.01,false],[0,-11.4,false],[.84,-3.56,true]])assert.equal(allowed(x,z,top),false);
 });
 test('GLBs retain pivots and group each independently moving assembly',()=>{
   for(const [name,parts] of [['fogbell',['Yoke','Clapper']],['optic',['Winder','Carriage']],['semaphore',Array.from({length:7},(_,i)=>'Blade'+i)]]){

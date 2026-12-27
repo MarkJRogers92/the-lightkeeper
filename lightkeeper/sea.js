@@ -1,8 +1,8 @@
 import * as T from 'three/webgpu';
 import { addCoast } from './basalt.js';
-import { Fn, step, abs, cameraPosition, fog, normalWorldGeometry, texture, smoothstep, mix, max, vec2, vec3, length, positionWorld, sin, uniform } from 'three/tsl';
+import { Fn, step, abs, cameraPosition, dot, fog, normalWorld, normalWorldGeometry, texture, smoothstep, mix, max, vec2, vec3, length, positionWorld, sin, uniform } from 'three/tsl';
 import { hash12, createGrass, makeWaves, createOcean, createRain, createStorm, hdrFromCanvas, noiseTexture, seeded, world, solid } from '../vendor/afterglow/index.js';
-import { builder, add, cable, tau, v, metal } from './geometry.js';
+import { builder, add, cable, polar, tau, v, metal } from './geometry.js';
 
 // Cloud sheets projected at two heights. The lower, torn edge travels faster.
 // Moving curtains seen through breaks in the cloud deck. Sample along a
@@ -20,8 +20,10 @@ function polarLights(d,up) {
   const finger=folds.mul(.28).add(rays.mul(.12)).add(broad.mul(.6));
   const low=smoothstep(-.045,.045,h).mul(h.max(0).mul(-8.3).exp());
   const high=smoothstep(-.01,.13,h).mul(h.max(0).mul(-5.8).exp());
+  // A faint scatter below the arc joins the curtains to the mist.
+  const under=vec3(.02,.16,.13).mul(smoothstep(-.01,.18,up)).mul(smoothstep(.34,.05,up)).mul(finger.pow(1.2));
   return vec3(.055,.82,.515).mul(low).add(vec3(.25,.183,.585).mul(high))
-    .mul(finger.pow(1.92)).mul(smoothstep(-.49,.5,d.z.negate()));
+    .mul(finger.pow(1.92)).add(under).mul(smoothstep(-.49,.5,d.z.negate()));
 }
 
 const moonDir=v(-.78,.235,-1).normalize();
@@ -94,12 +96,25 @@ function fogBanks(scene,second,air) {
   }
 }
 function coast(scene,sets,sea) {
-  const rng=seeded(734), {box,drum,pipe,finish}=builder(scene);
+  const rng=seeded(734), {put,box,drum,pipe,finish}=builder(scene);
   const ground=solid(sets.paving,{tile:3.5,bump:1.2,gloss:.41});
   const turf=solid(sets.plaster,{tint:0x5e6145,tile:1.6,bump:3});
   drum(turf,11.38,12,6.2,v(0,2.88,0),84);
+  // The straight path tucks under the round apron, inside a low curb left open for both paths.
   drum(ground,5.56,5.65,.172,v(0,5.92,0),72);
-  box(ground,2.65,.15,6.7,v(0,5.93,8.35));
+  box(ground,2.65,.15,6.7,v(0,5.918,8.35));
+  const dressed=solid(sets.paving,{tint:0xa79c8b,tile:1.4,gloss:.22,bump:1.35});
+  box(dressed,1.6,.07,.34,v(0,6.008,3.72));
+  const curbs=66,from=.255,span=(tau-.81-from)/curbs;
+  const shingle=seeded(219);
+  for(let i=0;i<curbs;i++){
+    const a=from+(i+.5)*span;
+    box(dressed,span*5.6-.014,.17,.19,polar(5.6,a,5.963+shingle.range(-.008,.004)),a);
+    if(i%2){
+      const s=shingle.range(.05,.115);
+      put(dressed,new T.IcosahedronGeometry(s,0).scale(1.3,.62,1),polar(5.76+shingle.range(-.03,.16),a+shingle.range(-.03,.03),5.99),shingle.range(0,tau));
+    }
+  }
   // Two broken shorelines, with cliff faces in the foreground and softer inland ridges.
   // Integral frequencies keep the profile continuous across the north/south seam.
   for(let layer=0;layer<2;layer++){
@@ -110,8 +125,10 @@ function coast(scene,sets,sea) {
       const a=i*tau/n,b=a+layer*.89;
       const radius=164+layer*112+24*Math.sin(b*6)+17*Math.sin(b*10);
       const slope=.5+.3*Math.sin(4*b-.6)+.2*Math.sin(9*b+1.3);
-      const ridge=.18*Math.sin(17*b)+.08*Math.cos(44*b)+.048*Math.sin(99*b)+.025*Math.cos(173*b);
-      const h=Math.max(-6,(slope+ridge-.43)*(layer?43:32)+rng.range(-.65,.65));
+      const ridge=.18*Math.sin(17*b)+.08*Math.cos(44*b)+.018*Math.sin(99*b)+.008*Math.cos(173*b);
+      // Open sea to the north, so the ship's rigging stands against clear mist.
+      const gap=T.MathUtils.smoothstep(-Math.cos(a),.66,.9);
+      const h=Math.max(-6,(slope+ridge-.43)*(layer?43:32)*(1-gap)-6*gap+rng.range(-.65,.65));
       for(let j=0;j<face.length;j++){
         const [offset,f]=face[j], r=radius+offset+1.32*Math.sin(i*.61+j*.54)+rng.range(-.52,.52);
         const y=f<0?-5:h*f+rng.range(-.42,.42);
@@ -139,7 +156,7 @@ function coast(scene,sets,sea) {
   // The far blades are nine centimetres wide. Reach past the island keeps them off it.
   const grass=createGrass({ground:5.98,reach:36,count:330000,tall:.47,gust:1.64,
     tip:0x91865d,root:0x202414,dry:0xb59964,dryness:.56,
-    where:p=>smoothstep(5.4,6.1,length(p))
+    where:p=>smoothstep(5.55,6,length(p))
       .mul(max(smoothstep(1.54,1.82,abs(p.y.sub(4.61))),max(smoothstep(-4.3,-3.9,p.x),smoothstep(-8.95,-9.36,p.x))))
       .mul(smoothstep(11.43,10.85,length(p))).mul(max(step(p.y,0),smoothstep(1.32,1.72,abs(p.x))))});
   scene.add(grass.group);
@@ -171,9 +188,12 @@ export function seascape(engine,sets,thunder) {
   const tide=smoothstep(22,16,margin).mul(smoothstep(.13,.77,f)).mul(.78);
   sea.mesh.material.colorNode=sea.mesh.material.colorNode.add(vec3(.66,.83,.87).mul(tide));
   // Cold light catches the wave faces below the aurora.
-  const streak=texture(noiseTexture(),positionWorld.xz.mul(vec2(.086,.42)).add(world.time.mul(.045))).b;
-  const shimmer=smoothstep(.42,.89,streak).mul(smoothstep(-6,-45,positionWorld.z)).mul(second);
-  sea.mesh.material.emissiveNode=sea.mesh.material.emissiveNode.add(vec3(.012,.089,.076).mul(shimmer));
+  // The wave normal bends the pattern, so it breaks up with the swell.
+  const facing=dot(normalWorld,fromEye().normalize().negate()).clamp(0,1).oneMinus().pow(2.5);
+  const streak=texture(noiseTexture(),positionWorld.xz.mul(vec2(.086,.16)).add(normalWorld.xz.mul(2.4)).add(world.time.mul(.045))).b;
+  const shimmer=smoothstep(.34,.89,streak).mul(facing.mul(1.5).add(.12)).mul(smoothstep(-.25,.45,normalWorld.z.negate()))
+    .mul(smoothstep(-6,-45,positionWorld.z)).mul(second);
+  sea.mesh.material.emissiveNode=sea.mesh.material.emissiveNode.add(vec3(.02,.17,.14).mul(shimmer));
   scene.add(sea.mesh);
   const {surf,grass}=coast(scene,sets,sea);
   let level=null;
@@ -182,12 +202,12 @@ export function seascape(engine,sets,thunder) {
   const storm=createStorm({every:[13,26],near:100,far:187,toward:-.22,fan:.85,light:sun,onThunder:thunder});
   scene.add(storm.group);
   const midnight=new T.Color(0x223f54);
-  return {sea,storm,update(dt,t,amount,sheltered,flashes,polar=false) {
+  return {sea,storm,update(dt,t,amount,sheltered,flashes,polar=false,enclosed=false) {
     second.value=polar?1:0;
     const night=T.MathUtils.smoothstep(amount,.34,.95);
     dusk.value=polar?0:1-night;
     sun.userData.calm=polar?.86:1.55-night*1.09;
-    scene.environmentIntensity=polar?.42:.6-night*.31;
+    scene.environmentIntensity=T.MathUtils.damp(scene.environmentIntensity,enclosed?.17:polar?.42:.6-night*.31,4,dt);
     murk.value.set(0x69849a).lerp(midnight,night);
     if(polar)murk.value.set(0x21424c);
     world.rain.value=polar?.115:.18+amount*.8;

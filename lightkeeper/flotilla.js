@@ -29,7 +29,7 @@ function oilcloth(color,inscription=false){
   const at=positionLocal.xy, wear=texture(noiseTexture(),at.mul(vec2(4.1,1.58)));
   const wash=wear.g.mul(.44).add(wear.b.mul(.46)).add(.49);
   m.colorNode=uniform(new T.Color(color)).mul(wash);
-  m.roughnessNode=wear.a.mul(.41).add(.24);
+  m.roughnessNode=wear.a.mul(.24).add(.16);
   if(inscription){
     const thread=canvasMap(384,96,c=>{
       c.fillStyle='#fff';c.font='bold 56px Georgia';c.textAlign='center';c.fillText('M E R I D I A N',192,70,357);
@@ -71,12 +71,19 @@ export function flotilla(scene,sea,assets){
   const sheen=pool(sea,0,0,2.85);
   const onShore=add(scene,person.clone(),-6.63,6.063,3.857);
   onShore.rotation.y=1.22;
+  onShore.traverse(o=>{if(o.isMesh)o.receiveShadow=true;});
+  // Rainwater pooled around his boots grounds him on the slate.
+  const pooled=new T.MeshBasicNodeMaterial({color:0x04080b,transparent:true,depthWrite:false});
+  pooled.opacityNode=smoothstep(.46,.1,positionLocal.xy.length()).mul(.72);
+  const puddle=add(scene,new T.Mesh(new T.CircleGeometry(.46,40),pooled),-6.63,6.068,3.857);
+  puddle.rotation.x=-Math.PI/2;
   return {boat,occupied(x,z,upstairs){
     return !upstairs&&onShore.visible&&Math.hypot(x-onShore.position.x,z-onShore.position.z)<.56;
   },update(w,t){
     for(const buoy of buoys)buoy(w,t);
     const active=w?.number===2;
-    onShore.visible=active&&w.stage==='lastBell'&&matched(w);
+    onShore.visible=puddle.visible=active&&w.stage==='lastBell'&&matched(w);
+    onShore.rotation.z=Math.sin(t*1.4)*.015;
     boat.visible=active&&['escort','arrival'].includes(w.stage);
     if(!boat.visible){glow.intensity=0;sheen(false,0);return;}
     const {x,z,turn}=cutterPose(w);
